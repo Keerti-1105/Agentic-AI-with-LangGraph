@@ -1,0 +1,80 @@
+# Agentic AI Research Assistant using LangGraph + Streamlit
+# Single-file project code
+import streamlit as st
+from typing import TypedDict, Dict, Any
+from langgraph.graph import StateGraph, END
+class AgentState(TypedDict):
+    query: str
+    plan: str
+    tool_result: str
+    validated: bool
+    final_report: str
+def planner_node(state: AgentState) -> Dict[str, Any]:
+    query = state["query"]
+    plan = f"Plan created for task: {query}"
+    return {"plan": plan}
+def tool_execution_node(state: AgentState) -> Dict[str, Any]:
+    query = state["query"]
+    result = f"Tool executed successfully for: {query}"
+    return {"tool_result": result}
+def validation_node(state: AgentState) -> Dict[str, Any]:
+    result = state["tool_result"]
+    is_valid = len(result) > 0
+    return {"validated": is_valid}
+def report_generation_node(state: AgentState) -> Dict[str, Any]:
+    report = f"""
+    User Query: {state['query']}
+    Execution Plan: {state['plan']}
+    Tool Result: {state['tool_result']}
+    Validation: {state['validated']}
+    """
+    return {"final_report": report}
+def validation_router(state: AgentState):
+    if state["validated"]:
+        return "report"
+    return "tool"
+def build_workflow():
+    workflow = StateGraph(AgentState)
+    workflow.add_node("planner", planner_node)
+    workflow.add_node("tool", tool_execution_node)
+    workflow.add_node("validator", validation_node)
+    workflow.add_node("report", report_generation_node)
+    workflow.set_entry_point("planner")
+    workflow.add_edge("planner", "tool")
+    workflow.add_edge("tool", "validator")
+    workflow.add_conditional_edges(
+        "validator",
+        validation_router,
+        {
+            "report": "report",
+            "tool": "tool",
+        }    )
+    workflow.add_edge("report", END)
+    return workflow.compile()
+app = build_workflow()
+st.set_page_config(page_title="Agentic AI with LangGraph", layout="wide")
+st.title("🤖 Agentic AI Research Assistant using LangGraph")
+st.write("Autonomous multi-step workflow with planning, tool execution, validation, and final report.")
+user_query = st.text_area("Enter your research task:", placeholder="Example: Research Agentic AI use cases in BFSI")
+if st.button("Run Agent"):
+    if user_query.strip():
+        initial_state: AgentState = {
+            "query": user_query,
+            "plan": "",
+            "tool_result": "",
+            "validated": False,
+            "final_report": "",
+        }
+        result = app.invoke(initial_state)
+        st.subheader("📋 Final Output")
+        st.code(result["final_report"])
+        st.subheader(" Workflow Steps")
+        st.write("✔ Planner Node Executed")
+        st.write("✔ Tool Node Executed")
+        st.write("✔ Validation Node Executed")
+        st.write("✔ Report Generation Completed")
+    else:
+        st.warning("Please enter a task first.")
+# Save as app.py
+# Run using:
+# streamlit run app.py
